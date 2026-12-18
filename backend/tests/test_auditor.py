@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import fitz
+import pymupdf as fitz
 from fastapi.testclient import TestClient
 
 from backend.app.audit_orchestrator import run_compliance_audit

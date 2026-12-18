@@ -355,16 +355,72 @@ def detect_veg_nonveg_symbols(
             peri = cv2.arcLength(cnt, True)
             if peri <= 1:
                 continue
-            circularity = (4.0 * math.pi * area) / (peri * peri)
             x, y, w, h = cv2.boundingRect(cnt)
-            if w < min_blob or h < min_blob or w > max_blob or h > max_blob:
-                continue
             aspect = w / float(h)
             if aspect < 0.55 or aspect > 1.8:
                 continue
+
             roi = mask[y : y + h, x : x + w]
             fill_ratio = float(np.count_nonzero(roi)) / float(max(roi.size, 1))
-            # Letter counters are holes. A real mark is a filled circle or triangle.
+
+            # Case A: Outer contour is the square frame itself (hollow square with inner dot/triangle)
+            if 0.78 <= aspect <= 1.28 and fill_ratio < 0.65 and min(w, h) >= min_blob * 1.4 and max(w, h) <= w_img * 0.25:
+                pad = max(2, int(round(min(w, h) * 0.14)))
+                if w > pad * 2 + 4 and h > pad * 2 + 4:
+                    inner_roi = mask[y + pad : y + h - pad, x + pad : x + w - pad]
+                    inner_cnts, _ = cv2.findContours(inner_roi, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    if inner_cnts:
+                        best_inner = max(inner_cnts, key=cv2.contourArea)
+                        inner_area = float(cv2.contourArea(best_inner))
+                        inner_peri = cv2.arcLength(best_inner, True)
+                        ix, iy, iw, ih = cv2.boundingRect(best_inner)
+                        if (
+                            inner_area >= 12
+                            and inner_peri > 1
+                            and 0.20 * w <= iw <= 0.85 * w
+                            and 0.20 * h <= ih <= 0.85 * h
+                        ):
+                            inner_circ = (4.0 * math.pi * inner_area) / (inner_peri * inner_peri)
+                            inner_approx = cv2.approxPolyDP(best_inner, 0.05 * inner_peri, True)
+                            if sym_kind == "veg" and inner_circ >= 0.60:
+                                detected_type = "veg"
+                            elif sym_kind == "non_veg":
+                                detected_type = (
+                                    "non_veg_triangle"
+                                    if (len(inner_approx) <= 4 and inner_circ < 0.72)
+                                    else "non_veg_legacy_circle"
+                                )
+                            else:
+                                detected_type = ""
+
+                            if detected_type:
+                                bbox = px_to_bounding_box(x, y, x + w, y + h, w_img, h_img, parsed.px_per_mm)
+                                outer_mm = round(min(w, h) / parsed.px_per_mm, 2)
+                                inner_mm = round(max(iw, ih) / parsed.px_per_mm, 2)
+                                contrast = compute_region_contrast_ratio(img, bbox)
+                                score = 4.0 + inner_circ
+                                if hint_box:
+                                    dist = measure_box_distance_mm(bbox, hint_box)
+                                    if dist < 12.0:
+                                        score += 4.0
+                                    elif dist < 30.0:
+                                        score += 1.0
+                                candidates.append(
+                                    {
+                                        "symbol_type": detected_type,
+                                        "box": bbox,
+                                        "outer_side_mm": outer_mm,
+                                        "inner_size_mm": inner_mm,
+                                        "contrast_ratio": contrast,
+                                        "score": score,
+                                    }
+                                )
+                                continue
+
+            # Case B: Outer contour is the filled inner circle/triangle (e.g. broken thin outer border)
+            circularity = (4.0 * math.pi * area) / (peri * peri)
+            if w < min_blob or h < min_blob or w > max_blob or h > max_blob:
+                continue
             if fill_ratio < 0.45:
                 continue
 

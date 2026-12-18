@@ -19,6 +19,7 @@ interface RedlineCanvasProps {
   onExportPdf: () => void;
   exportingPdf: boolean;
   onCalibrateWidthMm?: (newDieWidthMm: number) => void;
+  onOpenViolationDetails?: (id: string) => void;
 }
 
 type ViewMode = 'interactive' | 'proof_png' | 'original';
@@ -37,6 +38,7 @@ export const RedlineCanvas: React.FC<RedlineCanvasProps> = ({
   onExportPdf,
   exportingPdf,
   onCalibrateWidthMm,
+  onOpenViolationDetails,
 }) => {
   const [viewMode, setViewMode] = useState<ViewMode>('interactive');
   const [zoom, setZoom] = useState<number>(1);
@@ -75,6 +77,14 @@ export const RedlineCanvas: React.FC<RedlineCanvasProps> = ({
     }
     return list;
   }, [report.violations, report.passed_checks, showPassed]);
+
+  const selectedViolation = useMemo(
+    () =>
+      report.violations.find((v) => v.id === selectedViolationId) ??
+      report.passed_checks.find((v) => v.id === selectedViolationId) ??
+      null,
+    [report.violations, report.passed_checks, selectedViolationId]
+  );
 
   const handleSvgClick = (e: React.MouseEvent<SVGSVGElement>) => {
     if (!rulerMode) return;
@@ -519,6 +529,31 @@ export const RedlineCanvas: React.FC<RedlineCanvasProps> = ({
           )}
         </div>
       </div>
+
+      {/* Selected Callout Quick Summary Bar */}
+      {selectedViolation && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/95 px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="rounded bg-rose-500/20 px-2 py-0.5 font-mono font-bold text-rose-300">
+              {selectedViolation.id}
+            </span>
+            <span className="font-semibold text-white">{selectedViolation.title}</span>
+            <span className="font-mono text-slate-400">
+              Measured: <strong className="text-rose-300">{selectedViolation.measured_value}</strong> ·
+              Req: <strong className="text-emerald-300">{selectedViolation.required_value}</strong>
+            </span>
+          </div>
+          {onOpenViolationDetails && (
+            <button
+              type="button"
+              onClick={() => onOpenViolationDetails(selectedViolation.id)}
+              className="rounded-lg bg-slate-800 px-3 py-1.5 font-semibold text-sky-300 transition hover:bg-slate-700"
+            >
+              See Fix Instructions →
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Bottom Die-Line Telemetry Strip */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800 bg-slate-900/90 px-3 py-2 font-mono text-[11px] text-slate-400">

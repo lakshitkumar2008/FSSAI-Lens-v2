@@ -3,6 +3,7 @@ import {
   AlertOctagon,
   AlertTriangle,
   CheckCircle2,
+  Crosshair,
   FileText,
   Scale,
   ShieldAlert,
@@ -14,6 +15,7 @@ interface ViolationPanelProps {
   report: AuditReport;
   selectedViolationId: string | null;
   onSelectViolation: (id: string | null) => void;
+  onLocateOnRedline?: (id: string) => void;
 }
 
 type InspectorTab = 'violations' | 'metrology' | 'declarations' | 'passed';
@@ -29,6 +31,7 @@ export const ViolationPanel: React.FC<ViolationPanelProps> = ({
   report,
   selectedViolationId,
   onSelectViolation,
+  onLocateOnRedline,
 }) => {
   const [tab, setTab] = useState<InspectorTab>('violations');
 
@@ -95,9 +98,24 @@ export const ViolationPanel: React.FC<ViolationPanelProps> = ({
           </div>
         )}
 
-        <div className="mt-2.5 flex items-start gap-1.5 rounded-lg border border-slate-800/80 bg-slate-950/50 p-2 text-xs text-slate-300">
-          <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
-          <span>{v.remediation}</span>
+        <div className="mt-2.5 flex items-start justify-between gap-2 rounded-lg border border-slate-800/80 bg-slate-950/50 p-2.5 text-xs text-slate-300">
+          <div className="flex items-start gap-1.5">
+            <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+            <span>{v.remediation}</span>
+          </div>
+          {v.box && onLocateOnRedline && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onLocateOnRedline(v.id);
+              }}
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] font-medium text-sky-300 transition hover:border-sky-500/50 hover:bg-slate-800"
+            >
+              <Crosshair className="h-3 w-3" />
+              Show on Redline
+            </button>
+          )}
         </div>
       </div>
     );
@@ -158,7 +176,7 @@ export const ViolationPanel: React.FC<ViolationPanelProps> = ({
       </div>
 
       {/* Tab Body */}
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+      <div className="flex-1 overflow-y-auto p-4">
         {tab === 'violations' && (
           <>
             {report.violations.length === 0 ? (
@@ -172,13 +190,15 @@ export const ViolationPanel: React.FC<ViolationPanelProps> = ({
                 </p>
               </div>
             ) : (
-              report.violations.map(renderViolationCard)
+              <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-2">
+                {report.violations.map(renderViolationCard)}
+              </div>
             )}
           </>
         )}
 
         {tab === 'metrology' && (
-          <div className="space-y-2.5">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {report.measurements.map((m, idx) => (
               <div
                 key={idx}
@@ -288,7 +308,9 @@ export const ViolationPanel: React.FC<ViolationPanelProps> = ({
                 No passed telemetry items recorded yet.
               </div>
             ) : (
-              report.passed_checks.map(renderViolationCard)
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                {report.passed_checks.map(renderViolationCard)}
+              </div>
             )}
           </>
         )}
